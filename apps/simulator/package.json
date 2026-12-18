@@ -1,0 +1,39 @@
+{
+  "name": "@scent/simulator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SIMULATED scent machines speaking SPP/1 over MQTT, with a QA control panel",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsx watch --clear-screen=false src/main.ts",
+    "start": "node dist/main.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src",
+    "test": "jest --runInBand"
+  },
+  "dependencies": {
+    "mqtt": "5.18.0",
+    "@scent/config": "workspace:*",
+    "@scent/device-core": "workspace:*",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.16",
+    "typescript": "5.9.3",
+    "@types/node": "^22.10.0",
+    "jest": "29.7.0",
+    "ts-jest": "29.4.15",
+    "@types/jest": "^29.5.14",
+    "@types/qrcode": "^1.5.5",
+    "aedes": "2.1.0"
+  },
+  "jest": {
+    "preset": "ts-jest",
+    "testEnvironment": "node",
+    "roots": [
+      "<rootDir>/test"
+    ]
+  }
+}

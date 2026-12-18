@@ -1,0 +1,26 @@
+# Alternative to the embedded Postgres + Node broker, for machines with Docker installed.
+# docker compose -f infrastructure/docker/docker-compose.yml up -d
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: scent
+      POSTGRES_PASSWORD: scent_dev_password
+      POSTGRES_DB: scent
+    ports: ["55432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scent"]
+      interval: 5s
+      retries: 10
+  mosquitto:
+    image: eclipse-mosquitto:2
+    ports: ["1883:1883"]
+    volumes:
+      - ../mqtt/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ../mqtt/acl.conf:/mosquitto/config/acl.conf:ro
+      - ../mqtt/passwd:/mosquitto/config/passwd:ro
+volumes:
+  pgdata:

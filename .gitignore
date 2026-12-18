@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.turbo/
+.env
+.env.local
+*.log
+.data/
+coverage/
+apps/mobile/android/
+apps/mobile/ios/
+apps/mobile/.expo/
+apps/mobile/expo-env.d.ts
+.DS_Store
+reports/

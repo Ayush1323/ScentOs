@@ -1,0 +1,50 @@
+{
+  "expo": {
+    "name": "ScentOS",
+    "slug": "scentos",
+    "scheme": "scentos",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.scentos.app",
+      "infoPlist": {
+        "NSBluetoothAlwaysUsageDescription": "ScentOS uses Bluetooth to find and connect to nearby scent diffusers.",
+        "NSCameraUsageDescription": "ScentOS uses the camera to scan device pairing QR codes."
+      }
+    },
+    "android": {
+      "package": "com.scentos.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#1F4E45",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "android.permission.BLUETOOTH_SCAN",
+        "android.permission.BLUETOOTH_CONNECT",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.CAMERA"
+      ],
+      "usesCleartextTraffic": true,
+      "predictiveBackGestureEnabled": false
+    },
+    "web": { "favicon": "./assets/favicon.png" },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-sqlite",
+      "expo-sharing",
+      "expo-localization",
+      ["expo-camera", { "cameraPermission": "ScentOS uses the camera to scan device pairing QR codes.", "barcodeScannerEnabled": true }],
+      ["expo-notifications", { "color": "#1F4E45" }],
+      ["react-native-ble-plx", { "isBackgroundEnabled": false, "modes": [], "bluetoothAlwaysPermission": "ScentOS uses Bluetooth to find and connect to nearby scent diffusers." }],
+      ["expo-dev-client", { "launchMode": "most-recent" }]
+    ],
+    "experiments": { "typedRoutes": false },
+    "extra": { "apiPort": 4000 }
+  }
+}

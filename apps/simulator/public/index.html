@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ScentOS Simulator — QA Control Panel</title>
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1d2321; --muted:#68716d; --line:#e3e1db; --accent:#2f6b5a; --sim:#7a4bd1; --bad:#b4442f; --ok:#2e7d4f; }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; background:var(--bg); color:var(--ink); }
+  header { position:sticky; top:0; z-index:2; background:var(--sim); color:#fff; padding:12px 24px; display:flex; gap:16px; align-items:center; }
+  header h1 { font-size:16px; margin:0; font-weight:600; }
+  header .tag { background:rgba(255,255,255,.18); border-radius:4px; padding:2px 8px; font-size:12px; letter-spacing:.04em; }
+  header .spacer { flex:1; }
+  main { padding:20px 24px; display:grid; grid-template-columns:repeat(auto-fill,minmax(360px,1fr)); gap:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  .row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .between { justify-content:space-between; }
+  .serial { font-weight:600; font-family: ui-monospace, Menlo, monospace; }
+  .muted { color:var(--muted); font-size:12px; }
+  .pill { font-size:11px; padding:2px 8px; border-radius:99px; font-weight:600; }
+  .on { background:#e3f3ea; color:var(--ok);} .off { background:#f6e4e0; color:var(--bad);} .simtag{ background:#efe7fb; color:var(--sim);}
+  dl { display:grid; grid-template-columns:auto 1fr; gap:2px 12px; margin:12px 0; font-size:13px; }
+  dt { color:var(--muted); } dd { margin:0; font-family: ui-monospace, Menlo, monospace; }
+  button, select, input { font:inherit; border:1px solid var(--line); background:#fff; border-radius:6px; padding:5px 10px; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button.danger { color:var(--bad); }
+  input[type=number] { width:70px; }
+  .log { background:#f3f2ee; border-radius:6px; padding:8px; font: 11px/1.4 ui-monospace, Menlo, monospace; max-height:110px; overflow:auto; white-space:pre-wrap; }
+  .pair { display:flex; gap:12px; align-items:center; background:#f8f6ff; border:1px dashed var(--sim); padding:8px; border-radius:8px; margin:8px 0; }
+  .pair img { width:110px; height:110px; }
+  .section { margin-top:10px; padding-top:10px; border-top:1px solid var(--line); }
+  #toast { position:fixed; bottom:16px; right:16px; background:var(--ink); color:#fff; padding:8px 14px; border-radius:6px; display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ScentOS Simulator</h1><span class="tag">SIMULATED DEVICES — NOT REAL HARDWARE</span>
+  <span class="spacer"></span>
+  <select id="model"><option>SIM-AURA-PRO</option><option>SIM-BASIC</option><option>SIM-MINI</option></select>
+  <button class="primary" onclick="provision()">Provision new simulated device</button>
+</header>
+<main id="grid"></main>
+<div id="toast"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+function toast(t){ const el=$('#toast'); el.textContent=t; el.style.display='block'; clearTimeout(window._t); window._t=setTimeout(()=>el.style.display='none',2500); }
+async function call(serial, action, body={}) {
+  const r = await fetch(`/api/devices/${encodeURIComponent(serial)}/${action}`, { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify(body) });
+  const j = await r.json(); if (!r.ok) toast(j.error||'Failed'); else toast(`${serial}: ${action} ok`); load();
+}
+async function provision(){
+  const r = await fetch('/api/provision',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({modelCode:$('#model').value})});
+  const j = await r.json(); if(!r.ok) return toast(j.error); toast(`Provisioned ${j.serialNumber} — claim code ${j.claimCode}`); load();
+}
+function esc(s){ return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function card(d){
+  const s=d.state, c=d.capabilities;
+  return `<div class="card">
+    <div class="row between"><span class="serial">${esc(d.serialNumber)}</span>
+      <span class="row"><span class="pill simtag">SIMULATED</span><span class="pill ${d.online?'on':'off'}">${d.online?'ONLINE':'OFFLINE'}</span></span></div>
+    <div class="muted">${esc(d.modelCode)}${d.isGateway?' · gateway':''}${d.gatewaySerial?' · via gateway '+esc(d.gatewaySerial):''} · ${d.claimed?'claimed':'unclaimed'}</div>
+    ${d.pairingUri?`<div class="pair"><img src="/api/devices/${encodeURIComponent(d.serialNumber)}/qr.svg" alt="pairing QR"/><div><div class="muted">Claim code</div><div class="serial" style="font-size:18px">${esc(d.claimCode)}</div><div class="muted" style="word-break:break-all">${esc(d.pairingUri)}</div></div></div>`:''}
+    <dl>
+      <dt>Power</dt><dd>${s.power?'ON':'OFF'}</dd>
+      ${s.intensity!==undefined?`<dt>Intensity</dt><dd>${s.intensity} / ${c.intensity.max}</dd>`:''}
+      ${s.mode?`<dt>Mode</dt><dd>${esc(s.mode)}${s.paused?' (paused)':''}</dd>`:''}
+      ${s.fan!==undefined?`<dt>Fan</dt><dd>${s.fan?'ON':'OFF'}</dd>`:''}
+      <dt>Error</dt><dd>${esc(s.errorCode||'none')}</dd>
+      <dt>Liquid</dt><dd>${d.liquidLevel===null?'no sensor on this model':d.liquidLevel+' % (simulated)'}</dd>
+      <dt>Device schedule</dt><dd>${d.deviceSchedule?d.deviceSchedule.slots.map(x=>x.start+'–'+x.end).join(', '):'none'}</dd>
+    </dl>
+    <div class="row">
+      ${d.online?`<button onclick="call('${d.serialNumber}','offline')">Go offline</button><button class="danger" onclick="call('${d.serialNumber}','offline',{abrupt:true})">Drop connection</button>`:`<button class="primary" onclick="call('${d.serialNumber}','online')">Go online</button>`}
+      <button onclick="call('${d.serialNumber}','telemetry')">Send telemetry</button>
+      <button onclick="call('${d.serialNumber}','invalid-telemetry')">Send invalid telemetry</button>
+    </div>
+    <div class="section row">
+      <select id="err-${d.serialNumber}"><option value="E02">E02 pump blocked</option><option value="E03">E03 over-temperature</option><option value="E01">E01 low liquid</option></select>
+      <button class="danger" onclick="call('${d.serialNumber}','error',{code:document.getElementById('err-${d.serialNumber}').value})">Raise fault</button>
+      <button onclick="call('${d.serialNumber}','clear-error')">Clear fault</button>
+      ${d.liquidLevel!==null?`<input type="number" id="liq-${d.serialNumber}" value="${Math.round(d.liquidLevel)}" min="0" max="100"/><button onclick="call('${d.serialNumber}','liquid',{level:+document.getElementById('liq-${d.serialNumber}').value})">Set liquid %</button>`:''}
+    </div>
+    <div class="section row">
+      <label class="muted">Ack ms <input type="number" value="${d.knobs.ackDelayMs}" onchange="call('${d.serialNumber}','knobs',{ackDelayMs:+this.value})"/></label>
+      <label class="muted">Result ms <input type="number" value="${d.knobs.resultDelayMs}" onchange="call('${d.serialNumber}','knobs',{resultDelayMs:+this.value})"/></label>
+      <label class="muted"><input type="checkbox" ${d.knobs.dropCommands?'checked':''} onchange="call('${d.serialNumber}','knobs',{dropCommands:this.checked})"/> Drop commands (timeout)</label>
+      <button onclick="call('${d.serialNumber}','knobs',{failNext:1})">Fail next command</button>
+    </div>
+    <div class="section"><div class="muted">Device log</div><div class="log">${esc(d.log.join('\n'))||'—'}</div></div>
+  </div>`;
+}
+async function load(){
+  if (document.activeElement && document.activeElement.tagName==='INPUT') return;
+  const r = await fetch('/api/devices'); const list = await r.json();
+  $('#grid').innerHTML = list.map(card).join('') || '<div class="card">No simulated devices. Run <code>pnpm db:seed</code>.</div>';
+}
+load(); setInterval(load, 3000);
+</script>
+</body>
+</html>

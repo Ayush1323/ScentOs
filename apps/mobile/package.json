@@ -1,0 +1,76 @@
+{
+  "name": "@scent/mobile",
+  "version": "1.0.0",
+  "main": "expo-router/entry",
+  "dependencies": {
+    "@expo/vector-icons": "^15.0.2",
+    "@hookform/resolvers": "^5.2.2",
+    "@react-native-community/netinfo": "12.0.1",
+    "@scent/device-core": "workspace:*",
+    "@scent/shared-types": "workspace:*",
+    "@scent/validation": "workspace:*",
+    "@tanstack/query-async-storage-persister": "^5.90.0",
+    "@tanstack/react-query": "^5.90.0",
+    "@tanstack/react-query-persist-client": "^5.90.0",
+    "expo": "~58.1.4",
+    "expo-camera": "~58.0.15",
+    "expo-constants": "~58.0.16",
+    "expo-dev-client": "~58.0.23",
+    "expo-file-system": "~58.0.18",
+    "expo-haptics": "~58.0.8",
+    "expo-linking": "~58.0.17",
+    "expo-localization": "~58.0.5",
+    "expo-notifications": "~58.1.12",
+    "expo-router": "~58.1.1",
+    "expo-secure-store": "~58.0.4",
+    "expo-sharing": "~58.0.24",
+    "expo-sqlite": "~58.0.19",
+    "expo-status-bar": "~58.0.6",
+    "react": "19.3.0",
+    "react-hook-form": "^7.66.0",
+    "react-native": "0.88.2",
+    "react-native-ble-plx": "^3.5.1",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.31.0",
+    "socket.io-client": "^4.8.1",
+    "zod": "3.25.76",
+    "zustand": "^5.0.8"
+  },
+  "devDependencies": {
+    "@testing-library/react-native": "^14.1.1",
+    "@types/jest": "^29.5.14",
+    "@types/react": "~19.3.0",
+    "jest-expo": "~58.0.17",
+    "react-test-renderer": "^19.3.1",
+    "typescript": "~6.0.3"
+  },
+  "scripts": {
+    "start": "expo start --dev-client",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "android:build": "expo prebuild --platform android --no-install && cd android && ./gradlew assembleDebug",
+    "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit",
+    "test": "jest",
+    "build": "echo mobile is built with expo run:android / gradle"
+  },
+  "private": true,
+  "jest": {
+    "preset": "jest-expo",
+    "testMatch": [
+      "<rootDir>/tests/**/*.test.tsx",
+      "<rootDir>/tests/**/*.test.ts"
+    ],
+    "transformIgnorePatterns": [
+      "node_modules/(?!((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@unimodules/.*|unimodules|sentry-expo|native-base|react-native-svg|@scent/.*|@tanstack/.*))"
+    ],
+    "setupFiles": [
+      "<rootDir>/tests/setup.ts"
+    ],
+    "testPathIgnorePatterns": [
+      "/node_modules/",
+      "/android/",
+      "/ios/"
+    ]
+  }
+}

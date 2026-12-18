@@ -1,0 +1,895 @@
+// Universal Scent Management Platform — database schema
+// Owned by the Database Engineer agent. Every tenant-owned table carries organizationId.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum OrganizationType {
+  PERSONAL
+  BUSINESS
+}
+
+enum Role {
+  OWNER
+  MANAGER
+  STAFF
+}
+
+enum MemberStatus {
+  ACTIVE
+  REVOKED
+}
+
+enum OneTimeCodePurpose {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+
+enum LocationType {
+  BRANCH
+  BUILDING
+  FLOOR
+  ROOM
+  AREA
+}
+
+enum VerificationStatus {
+  DOCUMENTED
+  IMPLEMENTED
+  SIMULATOR_TESTED
+  HARDWARE_TESTED
+  VERIFIED
+  BLOCKED
+}
+
+enum ConnectionType {
+  BLE
+  WIFI_LAN_HTTP
+  MQTT
+  CLOUD_API
+  GATEWAY
+  SIMULATED
+}
+
+enum ConnectionState {
+  ONLINE
+  OFFLINE
+  UNKNOWN
+}
+
+enum DataSource {
+  MEASURED
+  ESTIMATED
+  SIMULATED
+}
+
+enum CommandStatus {
+  PENDING
+  QUEUED
+  SENT
+  ACKNOWLEDGED
+  SUCCEEDED
+  FAILED
+  TIMED_OUT
+  CANCELLED
+}
+
+enum CommandSource {
+  USER
+  SCHEDULE
+  GROUP
+  SYSTEM
+}
+
+enum ScheduleType {
+  ONE_TIME
+  DAILY
+  WEEKLY
+}
+
+enum ScheduleKind {
+  NORMAL
+  HOLIDAY
+  OVERRIDE
+}
+
+enum ScheduleExecutionMode {
+  CLOUD
+  DEVICE
+}
+
+enum ScheduleTargetType {
+  DEVICE
+  GROUP
+  LOCATION
+}
+
+enum Severity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+enum MaintenanceType {
+  CLEANING
+  REFILL
+  CARTRIDGE_REPLACEMENT
+  SERVICE
+  REPAIR
+  INSPECTION
+}
+
+enum SupportStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+}
+
+enum TransferStatus {
+  PENDING
+  ACCEPTED
+  CANCELLED
+}
+
+// ---------------------------------------------------------------------------
+// Identity
+// ---------------------------------------------------------------------------
+
+model User {
+  id                      String    @id @default(uuid()) @db.Uuid
+  email                   String    @unique
+  passwordHash            String
+  fullName                String
+  phone                   String?
+  emailVerifiedAt         DateTime?
+  timezone                String    @default("UTC")
+  language                String    @default("en")
+  theme                   String    @default("system")
+  notificationPreferences Json      @default("{}")
+  failedLoginCount        Int       @default(0)
+  lockedUntil             DateTime?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  memberships       OrganizationMember[]
+  refreshTokens     RefreshToken[]
+  oneTimeCodes      OneTimeCode[]
+  notifications     Notification[]
+  commands          DeviceCommand[]     @relation("CommandRequester")
+  maintenance       MaintenanceRecord[]
+  refills           RefillRecord[]
+  supportRequests   SupportRequest[]
+  invitationsSent   Invitation[]        @relation("InvitedBy")
+}
+
+model OneTimeCode {
+  id        String             @id @default(uuid()) @db.Uuid
+  userId    String             @db.Uuid
+  purpose   OneTimeCodePurpose
+  codeHash  String
+  attempts  Int                @default(0)
+  expiresAt DateTime
+  consumedAt DateTime?
+  createdAt DateTime           @default(now())
+  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+}
+
+model RefreshToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @db.Uuid
+  tokenHash    String    @unique
+  familyId     String    @db.Uuid
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?   @db.Uuid
+  userAgent    String?
+  createdAt    DateTime  @default(now())
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+/// Development-only outbox for verification/reset/invitation emails (no real email provider configured).
+model DevMailboxMessage {
+  id        String   @id @default(uuid()) @db.Uuid
+  to        String
+  subject   String
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([to, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Organizations
+// ---------------------------------------------------------------------------
+
+model Organization {
+  id        String           @id @default(uuid()) @db.Uuid
+  name      String
+  type      OrganizationType
+  timezone  String           @default("UTC")
+  industry  String?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  members         OrganizationMember[]
+  invitations     Invitation[]
+  locations       Location[]
+  devices         Device[]
+  groups          DeviceGroup[]
+  schedules       Schedule[]
+  commands        DeviceCommand[]
+  groupCommands   GroupCommand[]
+  fragranceTypes  FragranceType[]
+  refills         RefillRecord[]
+  consumption     ConsumptionRecord[]
+  maintenance     MaintenanceRecord[]
+  maintenancePlans MaintenancePlan[]
+  supportRequests SupportRequest[]
+  notifications   Notification[]
+  auditLogs       AuditLog[]
+  credentials     IntegrationCredential[]
+  automationRules AutomationRule[]
+  transfers       OwnershipTransfer[]
+  discoveryReports HardwareDiscoveryReport[]
+}
+
+model OrganizationMember {
+  id                 String       @id @default(uuid()) @db.Uuid
+  organizationId     String       @db.Uuid
+  userId             String       @db.Uuid
+  role               Role
+  status             MemberStatus @default(ACTIVE)
+  grantedPermissions String[]     @default([])
+  revokedPermissions String[]     @default([])
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  locations    MemberLocation[]
+  transfersIn  OwnershipTransfer[]
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+}
+
+model MemberLocation {
+  memberId   String             @db.Uuid
+  locationId String             @db.Uuid
+  member     OrganizationMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  location   Location           @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@id([memberId, locationId])
+}
+
+model Invitation {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  email          String
+  role           Role
+  locationIds    String[]  @default([])
+  tokenHash      String    @unique
+  invitedById    String    @db.Uuid
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invitedBy    User         @relation("InvitedBy", fields: [invitedById], references: [id])
+
+  @@index([organizationId])
+  @@index([email])
+}
+
+model OwnershipTransfer {
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String         @db.Uuid
+  fromUserId     String         @db.Uuid
+  toMemberId     String         @db.Uuid
+  status         TransferStatus @default(PENDING)
+  expiresAt      DateTime
+  createdAt      DateTime       @default(now())
+  completedAt    DateTime?
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  toMember     OrganizationMember @relation(fields: [toMemberId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, status])
+}
+
+model Location {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  parentId       String?      @db.Uuid
+  name           String
+  type           LocationType
+  address        String?
+  timezone       String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  parent       Location?        @relation("LocationTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children     Location[]       @relation("LocationTree")
+  devices      Device[]
+  groups       DeviceGroup[]
+  members      MemberLocation[]
+
+  @@index([organizationId])
+  @@index([parentId])
+}
+
+// ---------------------------------------------------------------------------
+// Integration registry
+// ---------------------------------------------------------------------------
+
+model Manufacturer {
+  id        String        @id @default(uuid()) @db.Uuid
+  code      String        @unique
+  name      String
+  website   String?
+  simulated Boolean       @default(false)
+  createdAt DateTime      @default(now())
+  models    DeviceModel[]
+}
+
+model DeviceModel {
+  id                   String             @id @default(uuid()) @db.Uuid
+  manufacturerId       String             @db.Uuid
+  code                 String
+  name                 String
+  protocol             String
+  connectionTypes      ConnectionType[]
+  pairingMethod        String
+  pairingNotes         String?
+  authMethod           String
+  authNotes            String?
+  capabilities         Json
+  firmwareCompat       String?
+  firmwareUpdateMethod String             @default("NONE")
+  adapterId            String
+  adapterVersion       String
+  verificationStatus   VerificationStatus
+  simulated            Boolean            @default(false)
+  evidence             String[]           @default([])
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  manufacturer Manufacturer        @relation(fields: [manufacturerId], references: [id])
+  devices      Device[]
+  provisioned  ProvisionedDevice[]
+  faultCodes   FaultCode[]
+
+  @@unique([manufacturerId, code])
+}
+
+/// Factory registry for devices that speak the platform protocol (SPP/1): serial + claim code
+/// prove ownership at pairing; MQTT credentials authenticate the device to the broker.
+model ProvisionedDevice {
+  id               String    @id @default(uuid()) @db.Uuid
+  serialNumber     String    @unique
+  modelId          String    @db.Uuid
+  claimCodeHash    String
+  mqttUsername     String    @unique
+  mqttPasswordHash String
+  /// Serial numbers this principal may publish/subscribe for (itself + children for gateways).
+  aclSerials       String[]  @default([])
+  simulated        Boolean   @default(false)
+  createdAt        DateTime  @default(now())
+  claimedAt        DateTime?
+
+  model DeviceModel @relation(fields: [modelId], references: [id])
+}
+
+model IntegrationCredential {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  provider       String
+  label          String
+  /// AES-256-GCM ciphertext (base64); key from CREDENTIAL_ENCRYPTION_KEY, never stored in the DB.
+  ciphertext     String
+  iv             String
+  authTag        String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, provider, label])
+}
+
+// ---------------------------------------------------------------------------
+// Devices
+// ---------------------------------------------------------------------------
+
+model Device {
+  id                 String          @id @default(uuid()) @db.Uuid
+  organizationId     String          @db.Uuid
+  modelId            String          @db.Uuid
+  serialNumber       String          @unique
+  name               String
+  locationId         String?         @db.Uuid
+  gatewayId          String?         @db.Uuid
+  connectionType     ConnectionType
+  simulated          Boolean         @default(false)
+  connectionState    ConnectionState @default(UNKNOWN)
+  lastSeenAt         DateTime?
+  state              Json            @default("{}")
+  firmwareVersion    String?
+  errorCode          String?
+  fragranceTypeId    String?         @db.Uuid
+  liquidLevelPercent Float?
+  liquidLevelSource  DataSource?
+  liquidLevelAt      DateTime?
+  notes              String?
+  purchaseDate       DateTime?       @db.Date
+  warrantyUntil      DateTime?       @db.Date
+  registeredById     String?         @db.Uuid
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  model        DeviceModel         @relation(fields: [modelId], references: [id])
+  location     Location?           @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  gateway      Gateway?            @relation("GatewayChildren", fields: [gatewayId], references: [id], onDelete: SetNull)
+  asGateway    Gateway?            @relation("GatewayDevice")
+  fragrance    FragranceType?      @relation(fields: [fragranceTypeId], references: [id], onDelete: SetNull)
+  capability   DeviceCapability?
+  connections  DeviceConnection[]
+  groups       DeviceGroupMember[]
+  commands     DeviceCommand[]
+  telemetry    DeviceTelemetry[]
+  statusHistory DeviceStatusHistory[]
+  refills      RefillRecord[]
+  consumption  ConsumptionRecord[]
+  maintenance  MaintenanceRecord[]
+  maintenancePlans MaintenancePlan[]
+  cartridges   Cartridge[]
+  supportRequests SupportRequest[]
+  scheduleExecutions ScheduleExecution[]
+  scheduleState ScheduleDeviceState?
+
+  @@index([organizationId])
+  @@index([organizationId, locationId])
+  @@index([organizationId, connectionState])
+}
+
+model DeviceCapability {
+  deviceId     String   @id @db.Uuid
+  capabilities Json
+  source       String   @default("MODEL")
+  updatedAt    DateTime @updatedAt
+  device       Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+}
+
+model DeviceConnection {
+  id         String          @id @default(uuid()) @db.Uuid
+  deviceId   String          @db.Uuid
+  type       ConnectionType
+  address    String?
+  state      ConnectionState @default(UNKNOWN)
+  lastSeenAt DateTime?
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+  device     Device          @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@unique([deviceId, type])
+}
+
+model Gateway {
+  id          String   @id @default(uuid()) @db.Uuid
+  deviceId    String   @unique @db.Uuid
+  maxChildren Int      @default(8)
+  createdAt   DateTime @default(now())
+  device      Device   @relation("GatewayDevice", fields: [deviceId], references: [id], onDelete: Cascade)
+  children    Device[] @relation("GatewayChildren")
+}
+
+model DeviceGroup {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  name           String
+  description    String?
+  locationId     String?  @db.Uuid
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  location     Location?           @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  members      DeviceGroupMember[]
+  commands     GroupCommand[]
+
+  @@unique([organizationId, name])
+}
+
+model DeviceGroupMember {
+  groupId  String      @db.Uuid
+  deviceId String      @db.Uuid
+  addedAt  DateTime    @default(now())
+  group    DeviceGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  device   Device      @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, deviceId])
+  @@index([deviceId])
+}
+
+model GroupCommand {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @db.Uuid
+  groupId        String        @db.Uuid
+  requestedById  String?       @db.Uuid
+  action         String
+  params         Json          @default("{}")
+  createdAt      DateTime      @default(now())
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  group          DeviceGroup   @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  commands       DeviceCommand[]
+}
+
+model DeviceCommand {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @db.Uuid
+  deviceId       String        @db.Uuid
+  requestedById  String?       @db.Uuid
+  source         CommandSource @default(USER)
+  action         String
+  params         Json          @default("{}")
+  status         CommandStatus @default(PENDING)
+  idempotencyKey String?
+  attempts       Int           @default(0)
+  maxAttempts    Int           @default(3)
+  groupCommandId String?       @db.Uuid
+  scheduleId     String?       @db.Uuid
+  errorCode      String?
+  errorMessage   String?
+  resultState    Json?
+  createdAt      DateTime      @default(now())
+  queuedAt       DateTime?
+  sentAt         DateTime?
+  acknowledgedAt DateTime?
+  completedAt    DateTime?
+  expiresAt      DateTime
+  nextRetryAt    DateTime?
+  updatedAt      DateTime      @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  device       Device        @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  requestedBy  User?         @relation("CommandRequester", fields: [requestedById], references: [id], onDelete: SetNull)
+  groupCommand GroupCommand? @relation(fields: [groupCommandId], references: [id], onDelete: SetNull)
+
+  @@unique([deviceId, idempotencyKey])
+  @@index([deviceId, createdAt])
+  @@index([status, nextRetryAt])
+  @@index([organizationId, createdAt])
+}
+
+model DeviceTelemetry {
+  id       BigInt     @id @default(autoincrement())
+  deviceId String     @db.Uuid
+  at       DateTime
+  metrics  Json
+  source   DataSource
+  device   Device     @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([deviceId, at])
+}
+
+model DeviceStatusHistory {
+  id              BigInt          @id @default(autoincrement())
+  deviceId        String          @db.Uuid
+  at              DateTime        @default(now())
+  connectionState ConnectionState
+  power           Boolean?
+  errorCode       String?
+  reason          String?
+  device          Device          @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([deviceId, at])
+}
+
+// ---------------------------------------------------------------------------
+// Schedules & automation
+// ---------------------------------------------------------------------------
+
+model Schedule {
+  id             String                @id @default(uuid()) @db.Uuid
+  organizationId String                @db.Uuid
+  name           String
+  type           ScheduleType
+  kind           ScheduleKind          @default(NORMAL)
+  executionMode  ScheduleExecutionMode @default(CLOUD)
+  targetType     ScheduleTargetType
+  targetId       String                @db.Uuid
+  timezone       String
+  enabled        Boolean               @default(true)
+  startDate      String?
+  endDate        String?
+  isTemplate     Boolean               @default(false)
+  deviceSyncStatus String?
+  createdById    String?               @db.Uuid
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  rules        ScheduleRule[]
+  executions   ScheduleExecution[]
+
+  @@index([organizationId, enabled])
+  @@index([targetType, targetId])
+}
+
+model ScheduleRule {
+  id         String   @id @default(uuid()) @db.Uuid
+  scheduleId String   @db.Uuid
+  position   Int
+  daysOfWeek Int[]    @default([])
+  start      String
+  end        String
+  intensity  Int?
+  mode       String?
+  schedule   Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@index([scheduleId])
+}
+
+model ScheduleExecution {
+  id            String        @id @default(uuid()) @db.Uuid
+  scheduleId    String        @db.Uuid
+  deviceId      String        @db.Uuid
+  occurrenceKey String?
+  desiredOn     Boolean
+  intensity     Int?
+  commandId     String?       @db.Uuid
+  status        CommandStatus
+  detail        String?
+  at            DateTime      @default(now())
+  schedule      Schedule      @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  device        Device        @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([scheduleId, at])
+  @@index([deviceId, at])
+  @@index([commandId])
+}
+
+model ScheduleDeviceState {
+  deviceId      String   @id @db.Uuid
+  scheduleId    String   @db.Uuid
+  desiredOn     Boolean
+  intensity     Int?
+  occurrenceKey String?
+  appliedAt     DateTime @default(now())
+  device        Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+}
+
+model AutomationRule {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  name           String
+  enabled        Boolean  @default(true)
+  /// { type: 'DEVICE_OFFLINE' | 'DEVICE_ERROR' | 'LOW_LIQUID' | 'DEVICE_ONLINE' }
+  trigger        Json
+  /// { type: 'NOTIFY', roles: Role[] } | { type: 'COMMAND', action, params }
+  action         Json
+  groupId        String?  @db.Uuid
+  locationId     String?  @db.Uuid
+  lastFiredAt    DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, enabled])
+}
+
+// ---------------------------------------------------------------------------
+// Fragrance & maintenance
+// ---------------------------------------------------------------------------
+
+model FragranceType {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  name           String
+  family         String?
+  supplier       String?
+  notes          String?
+  createdAt      DateTime @default(now())
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  devices      Device[]
+  refills      RefillRecord[]
+  cartridges   Cartridge[]
+
+  @@unique([organizationId, name])
+}
+
+model Cartridge {
+  id              String         @id @default(uuid()) @db.Uuid
+  deviceId        String         @db.Uuid
+  fragranceTypeId String?        @db.Uuid
+  capacityMl      Float
+  installedAt     DateTime       @default(now())
+  removedAt       DateTime?
+  device          Device         @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  fragrance       FragranceType? @relation(fields: [fragranceTypeId], references: [id], onDelete: SetNull)
+
+  @@index([deviceId, installedAt])
+}
+
+model RefillRecord {
+  id                String         @id @default(uuid()) @db.Uuid
+  organizationId    String         @db.Uuid
+  deviceId          String         @db.Uuid
+  fragranceTypeId   String?        @db.Uuid
+  volumeMl          Float
+  cartridgeReplaced Boolean        @default(false)
+  notes             String?
+  performedById     String?        @db.Uuid
+  performedAt       DateTime       @default(now())
+  createdAt         DateTime       @default(now())
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  device       Device         @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  fragrance    FragranceType? @relation(fields: [fragranceTypeId], references: [id], onDelete: SetNull)
+  performedBy  User?          @relation(fields: [performedById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, performedAt])
+  @@index([deviceId, performedAt])
+}
+
+/// ESTIMATED consumption (never measured): operating minutes × model spec rate × intensity factor.
+model ConsumptionRecord {
+  id               String       @id @default(uuid()) @db.Uuid
+  organizationId   String       @db.Uuid
+  deviceId         String       @db.Uuid
+  date             String
+  operatingMinutes Float
+  estimatedMl      Float?
+  method           String
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  device       Device       @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@unique([deviceId, date])
+  @@index([organizationId, date])
+}
+
+model MaintenanceRecord {
+  id             String          @id @default(uuid()) @db.Uuid
+  organizationId String          @db.Uuid
+  deviceId       String          @db.Uuid
+  type           MaintenanceType
+  notes          String?
+  performedById  String?         @db.Uuid
+  performedAt    DateTime        @default(now())
+  createdAt      DateTime        @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  device       Device       @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  performedBy  User?        @relation(fields: [performedById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, performedAt])
+  @@index([deviceId, performedAt])
+}
+
+model MaintenancePlan {
+  id             String          @id @default(uuid()) @db.Uuid
+  organizationId String          @db.Uuid
+  deviceId       String          @db.Uuid
+  type           MaintenanceType
+  intervalDays   Int
+  lastDoneAt     DateTime?
+  nextDueAt      DateTime
+  lastRemindedAt DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  device       Device       @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@unique([deviceId, type])
+  @@index([organizationId, nextDueAt])
+}
+
+model FaultCode {
+  id              String      @id @default(uuid()) @db.Uuid
+  modelId         String      @db.Uuid
+  code            String
+  severity        Severity
+  title           String
+  description     String
+  troubleshooting String[]    @default([])
+  model           DeviceModel @relation(fields: [modelId], references: [id], onDelete: Cascade)
+
+  @@unique([modelId, code])
+}
+
+model SupportRequest {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @db.Uuid
+  deviceId       String?       @db.Uuid
+  reportedById   String?       @db.Uuid
+  subject        String
+  description    String
+  severity       Severity      @default(WARNING)
+  status         SupportStatus @default(OPEN)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  device       Device?      @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  reportedBy   User?        @relation(fields: [reportedById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, status])
+}
+
+// ---------------------------------------------------------------------------
+// Notifications, audit, hardware discovery
+// ---------------------------------------------------------------------------
+
+model Notification {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  userId         String    @db.Uuid
+  type           String
+  severity       Severity
+  title          String
+  body           String
+  data           Json      @default("{}")
+  readAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+}
+
+model AuditLog {
+  id             BigInt        @id @default(autoincrement())
+  organizationId String?       @db.Uuid
+  actorId        String?       @db.Uuid
+  action         String
+  entityType     String
+  entityId       String?
+  metadata       Json          @default("{}")
+  ip             String?
+  createdAt      DateTime      @default(now())
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([entityType, entityId])
+}
+
+/// Captured by the mobile app when it finds an unidentified BLE peripheral (hardware discovery, M3).
+model HardwareDiscoveryReport {
+  id               String       @id @default(uuid()) @db.Uuid
+  organizationId   String       @db.Uuid
+  userId           String       @db.Uuid
+  transport        String
+  name             String?
+  rssi             Int?
+  serviceUuids     String[]     @default([])
+  characteristics  Json         @default("[]")
+  manufacturerData String?
+  notes            String?
+  createdAt        DateTime     @default(now())
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
+}

@@ -1,0 +1,23 @@
+{
+  "name": "@scent/broker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local MQTT broker (Aedes) with per-device authentication and SPP/1 ACLs from PostgreSQL",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsx watch --clear-screen=false src/main.ts",
+    "start": "node dist/main.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src",
+    "test": "echo 'broker covered by API e2e tests'"
+  },
+  "dependencies": {
+    "aedes": "2.1.0",
+    "@scent/config": "workspace:*",
+    "@scent/database": "workspace:*",
+    "@scent/device-core": "workspace:*"
+  },
+  "devDependencies": { "tsx": "^4.23.16", "typescript": "5.9.3", "@types/node": "^22.10.0" }
+}

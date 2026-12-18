@@ -1,0 +1,7 @@
+node_modules
+dist
+.turbo
+apps/mobile/android
+apps/mobile/ios
+.data
+pnpm-lock.yaml

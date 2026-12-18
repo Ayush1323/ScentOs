@@ -1,0 +1,53 @@
+{
+  "name": "scent-management-platform",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Universal Scent Management Platform — mobile app, API, device engine, simulator",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "node infrastructure/scripts/dev.mjs",
+    "dev:infra": "node infrastructure/scripts/dev.mjs --infra-only",
+    "dev:api": "pnpm --filter @scent/api dev",
+    "dev:broker": "pnpm --filter @scent/broker dev",
+    "dev:simulator": "pnpm --filter @scent/simulator dev",
+    "dev:mobile": "pnpm --filter @scent/mobile start",
+    "db:start": "node infrastructure/scripts/postgres.mjs",
+    "db:migrate": "pnpm --filter @scent/database migrate:deploy",
+    "db:migrate:dev": "pnpm --filter @scent/database migrate:dev",
+    "db:seed": "pnpm --filter @scent/database seed",
+    "db:reset": "pnpm --filter @scent/database reset",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "lint": "turbo run lint",
+    "test": "turbo run test --concurrency=1",
+    "test:e2e": "node infrastructure/scripts/test-e2e.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "android:build": "pnpm --filter @scent/mobile android:build",
+    "dev:stack": "node infrastructure/scripts/dev.mjs --no-mobile"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "eslint": "^9.39.0",
+    "prettier": "^3.10.3",
+    "turbo": "^2.11.17",
+    "typescript": "5.9.3",
+    "typescript-eslint": "^8.46.0",
+    "embedded-postgres": "17.12.0-beta.19"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@prisma/client",
+      "@prisma/engines",
+      "prisma",
+      "esbuild",
+      "embedded-postgres",
+      "@embedded-postgres/darwin-x64",
+      "@embedded-postgres/darwin-arm64",
+      "@embedded-postgres/linux-x64"
+    ]
+  }
+}
